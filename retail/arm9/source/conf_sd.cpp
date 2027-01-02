@@ -27,6 +27,7 @@
 #include "cardengine_header_arm7.h"
 #include "cheat_engine.h"
 #include "configuration.h"
+#include "suspend_catalog.h"
 #include "conf_sd.h"
 #include "nitrofs.h"
 #include "igm_text.h"
@@ -343,7 +344,30 @@ static void loadColorLut(const bool isRunFromFlashcard, const bool phatColors) {
 	}
 }
 
-static void load_conf(configuration* conf, const char* fn) {
+static bool handleSuspendRequest(const configuration* conf, easysave::ini& config_file) {
+	// A request must never fall through into a fresh game launch.
+	const std::string action = config_file.fetch("NDS-BOOTSTRAP", "SUSPEND_ACTION", "");
+	if (action.empty() || action == "OFF") return false;
+	myConsoleDemoInit();
+	if (action != "LIST") {
+		iprintf("Unsupported suspend action.\nOnly LIST is available.\n");
+	} else if (!conf->sdFound || conf->bootstrapOnFlashcard || !isDSiMode()) {
+		iprintf("LIST needs DSi mode and SD.\n");
+	} else {
+		iprintf("HOP5 sessions (read only)\n");
+		for (unsigned slot = 1; slot <= NDSBS_SLOT_COUNT; ++slot) {
+			NdsbsSession session;
+			NdsbsState state = ndsbsSlot(slot, &session);
+			iprintf("%u %s\n", slot, ndsbsStateName(state));
+			const char *base = strrchr(session.game, '/');
+			if (session.game[0]) iprintf("  %.28s\n", base ? base+1 : session.game);
+		}
+	}
+	iprintf("Set SUSPEND_ACTION=OFF to boot.\n");
+	return true;
+}
+
+static bool load_conf(configuration* conf, const char* fn) {
 	easysave::ini config_file(fn);
 
 	// Debug
@@ -355,11 +379,13 @@ static void load_conf(configuration* conf, const char* fn) {
 	// NDS path
 	conf->ndsPath = strdup(config_file.fetch("NDS-BOOTSTRAP", "NDS_PATH").c_str());
 
-	// APP path (SFN version of NDS path)
-	conf->appPath = strdup(config_file.fetch("NDS-BOOTSTRAP", "APP_PATH").c_str());
-
 	// SAV/PUB path
 	conf->savPath = strdup(config_file.fetch("NDS-BOOTSTRAP", "SAV_PATH").c_str());
+
+	if (handleSuspendRequest(conf, config_file)) return false;
+
+	// APP path (SFN version of NDS path)
+	conf->appPath = strdup(config_file.fetch("NDS-BOOTSTRAP", "APP_PATH").c_str());
 
 	// PRV path
 	conf->prvPath = strdup(config_file.fetch("NDS-BOOTSTRAP", "PRV_PATH").c_str());
@@ -573,6 +599,7 @@ static void load_conf(configuration* conf, const char* fn) {
 
 	// Save Relocation
 	conf->saveRelocation = (bool)strtol(config_file.fetch("NDS-BOOTSTRAP", "SAVE_RELOCATION", "1").c_str(), NULL, 0);
+	return true;
 }
 
 /*static void load_game_conf(configuration* conf, const char* fn, char* romTid) {
@@ -940,7 +967,7 @@ int loadFromSD(configuration* conf, const char *bootstrapPath) {
 
 	conf->bootstrapOnFlashcard = ((bootstrapPath[0] == 'f' && bootstrapPath[1] == 'a' && bootstrapPath[2] == 't') || !conf->sdFound);
 
-	load_conf(conf, conf->bootstrapOnFlashcard ? "fat:/_nds/nds-bootstrap.ini" : "sd:/_nds/nds-bootstrap.ini");
+	if (!load_conf(conf, conf->bootstrapOnFlashcard ? "fat:/_nds/nds-bootstrap.ini" : "sd:/_nds/nds-bootstrap.ini")) return -1;
 
 	conf->initDisc = (REG_SCFG_EXT == 0);
 
