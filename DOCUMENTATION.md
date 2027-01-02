@@ -2,6 +2,8 @@
 
 ## `nds-bootstrap.ini`
 
+- `SUSPEND_ACTION` (experimental retail fork only) accepts `LIST` for a read-only SD session diagnostic in DSi mode. Set `OFF` or remove the key for normal launch. See [roadmap and limits](ROADMAP.md).
+
 - `DEBUG`: Prints out SCFG registers and some settings on the bottom screen before the ROM boots (default: `0` for off)
 - `B4DS_MODE`: Activates B4DS mode, which makes nds-bootstrap run only with 4MB of RAM (default: `0` for off)
     - Does not work from DSi/3DS SD card
